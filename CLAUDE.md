@@ -10,6 +10,7 @@ documented.
   valid.
 - `pen.rs`: the input device. `brush.rs`: which pixels a line covers.
 - `refresher.rs`: asks for refreshes on a thread. `ink.rs`: puts it all together.
+- `picture.rs`: something opaque in the ink, such as a popover, until an app shows the same.
 
 ## The driver
 

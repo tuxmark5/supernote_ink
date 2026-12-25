@@ -54,6 +54,15 @@ impl Rect {
         }
     }
 
+    /// Which pixel of the area that is, row by row, if it is inside.
+    pub fn index(self, x: i32, y: i32) -> Option<usize> {
+        let is_inside =
+            (self.left..=self.right).contains(&x) && (self.top..=self.bottom).contains(&y);
+
+        let width = self.right - self.left + 1;
+        is_inside.then(|| ((y - self.top) * width + x - self.left) as usize)
+    }
+
     /// Left, top, right and bottom.
     pub fn sides(self) -> [i32; 4] { [self.left, self.top, self.right, self.bottom] }
 }
@@ -90,6 +99,13 @@ mod tests {
         let a = Rect::new(1, 20, 3, 40).unwrap();
         let b = Rect::new(10, 2, 30, 4).unwrap();
         assert_eq!(a.join(b).sides(), [1, 2, 30, 40]);
+    }
+
+    #[test]
+    fn counts_pixels_by_rows() {
+        let rect = Rect::new(5, 7, 9, 8).unwrap();
+        assert_eq!([rect.index(5, 7), rect.index(6, 8)], [Some(0), Some(6)]);
+        assert_eq!([rect.index(10, 7), rect.index(5, 9)], [None, None]);
     }
 
     #[test]

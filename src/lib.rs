@@ -6,6 +6,7 @@ mod brush;
 mod ink;
 mod layer;
 mod pen;
+mod picture;
 mod rect;
 mod refresher;
 
@@ -16,6 +17,7 @@ pub use crate::{
     ink::Ink,
     layer::Layer,
     pen::{Pen, Sample, now},
+    picture::{Image, Picture, Pixel},
     rect::{HEIGHT, Rect, WIDTH},
     refresher::Refresher,
 };

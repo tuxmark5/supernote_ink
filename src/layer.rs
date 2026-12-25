@@ -15,6 +15,7 @@ use crate::{HEIGHT, Rect, WIDTH};
 
 const BLACK: u8 = 0;
 const EMPTY: u8 = 0x90;
+const WHITE: u8 = 0xff;
 
 /// Of a layer, one byte for each pixel.
 const SIZE: usize = (WIDTH * HEIGHT) as usize;
@@ -102,10 +103,15 @@ impl Layer {
     pub fn erase(&self, x: i32, y: i32) -> bool {
         let Some(page) = self.read(PAGE, x, y) else { return false };
         let is_black = self.is_black(x, y);
+        self.erase_to(x, y, page);
+        is_black
+    }
+
+    /// The same if it is known what the page has.
+    pub fn erase_to(&self, x: i32, y: i32, page: u8) {
         // The page has 4 bits per pixel, the ink 8. Black ones look right already.
         let gray = page & 0xf;
         self.write(INK, x, y, if gray == 0 { EMPTY } else { gray * 0x11 });
-        is_black
     }
 
     /// Makes a pixel black. Returns whether it was not before.
@@ -117,6 +123,11 @@ impl Layer {
         }
 
         is_new
+    }
+
+    /// Whether a pixel of the ink is anything but empty.
+    pub fn has_ink(&self, x: i32, y: i32) -> bool {
+        self.read(INK, x, y).is_none_or(|value| value != EMPTY)
     }
 
     pub fn is_black(&self, x: i32, y: i32) -> bool { self.read(INK, x, y) == Some(BLACK) }
@@ -140,6 +151,37 @@ impl Layer {
     pub fn light(&self, x: i32, y: i32) -> Option<u8> {
         self.read(PAGE, x, y).filter(|&value| !is_dark(value))
     }
+
+    /// The page in an area, row by row. Much faster than pixel by pixel, as the memory is not
+    /// cached.
+    pub fn page(&self, area: Rect) -> Vec<u8> {
+        let [left, top, right, bottom] = area.sides();
+        let width = (right - left + 1) as usize;
+        let mut page = vec![0; width * (bottom - top + 1) as usize];
+
+        for (row, y) in page.chunks_exact_mut(width).zip(top..) {
+            if let Some(start) = self.pixel(PAGE, left, y) {
+                unsafe { ptr::copy_nonoverlapping(start, row.as_mut_ptr(), width) };
+            }
+        }
+
+        page
+    }
+
+    /// Makes a pixel of the ink black, or white whatever the page has there. Does not look at it,
+    /// which would take most of the time.
+    pub fn paint(&self, x: i32, y: i32, is_black: bool) {
+        self.write(INK, x, y, if is_black { BLACK } else { WHITE });
+    }
+
+    /// The same for the page itself, where black marks are recognized by `is_covered`.
+    pub fn paint_page(&self, x: i32, y: i32, is_black: bool) {
+        let black = if Self::is_mark(x, y) { COVER } else { 0 };
+        self.write(PAGE, x, y, if is_black { black } else { WHITE & 0xf });
+    }
+
+    /// Gives a pixel of the page a value that it had before.
+    pub fn restore_page(&self, x: i32, y: i32, old: u8) { self.write(PAGE, x, y, old); }
 
     /// Has the next refresh repaint a pixel of the ink, even if the driver takes the panel to show
     /// it already. That is wrong when it was interrupted, see CLAUDE.md. Nothing else is visible in
