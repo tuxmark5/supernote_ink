@@ -30,8 +30,6 @@ pub struct Refresher {
     thread: Option<JoinHandle<()>>,
 }
 
-/**************************************************************************************************/
-
 impl Refresher {
     pub fn new(layer: Arc<Layer>) -> Self {
         let shared = Arc::new(Shared::default());
@@ -47,8 +45,8 @@ impl Refresher {
     /// How many requests the driver has refused.
     pub fn failures(&self) -> usize { self.shared.failures.load(Ordering::Relaxed) }
 
-    /// Refreshes an area soon, together with others that are waiting. Takes the pixels in it that were
-    /// erased, to empty them afterwards.
+    /// Refreshes an area soon, together with others that are waiting. Takes the pixels in it that
+    /// were erased, to empty them afterwards.
     pub fn push(&self, area: Rect, erased: impl IntoIterator<Item = (i32, i32)>) {
         let mut queue = self.shared.queue.lock().unwrap();
         queue.area = join(queue.area, Some(area));
@@ -86,8 +84,6 @@ struct Shared {
     wake: Condvar,
     failures: AtomicUsize,
 }
-
-/**************************************************************************************************/
 
 impl Shared {
     fn run(&self, layer: &Layer) {
@@ -134,7 +130,8 @@ impl Shared {
         }
     }
 
-    /// Until there is something to refresh, the time has come, or it is closed with nothing to wait for.
+    /// Until there is something to refresh, the time has come, or it is closed with nothing to wait
+    /// for.
     fn wait(&self, until: Option<Instant>) -> MutexGuard<'_, Queue> {
         let queue = self.queue.lock().unwrap();
 
@@ -144,6 +141,7 @@ impl Shared {
         };
 
         let time = until.saturating_duration_since(Instant::now());
+
         self.wake
             .wait_timeout_while(queue, time, |queue| queue.area.is_none())
             .unwrap()

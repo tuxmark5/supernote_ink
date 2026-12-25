@@ -13,8 +13,6 @@ pub struct Rect {
     bottom: i32,
 }
 
-/**************************************************************************************************/
-
 impl Rect {
     /// What is inside the panel, if anything. All four sides are included.
     pub fn new(left: i32, top: i32, right: i32, bottom: i32) -> Option<Self> {

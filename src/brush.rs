@@ -11,8 +11,6 @@ pub struct Brush {
     pub thick: f32,
 }
 
-/**************************************************************************************************/
-
 impl Brush {
     /// Grows quickly at first, as most of writing takes little pressure.
     pub fn width(self, pressure: f32) -> i32 {
@@ -32,8 +30,6 @@ pub struct Dot {
     pub y: i32,
     pub width: i32,
 }
-
-/**************************************************************************************************/
 
 impl Dot {
     /// Calls `draw` for each pixel, some of them outside the panel. Returns the area.

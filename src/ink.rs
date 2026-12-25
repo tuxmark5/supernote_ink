@@ -16,8 +16,6 @@ pub struct Ink {
     last: Option<Dot>,
 }
 
-/**************************************************************************************************/
-
 impl Ink {
     pub fn open() -> Result<Self> {
         let layer = Arc::new(Layer::open()?);

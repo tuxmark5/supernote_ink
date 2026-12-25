@@ -30,10 +30,8 @@ fn draw(seconds: u64) -> Result<()> {
 
     delays.sort();
     let (count, failures) = (delays.len(), ink.failures());
-    println!(
-        "{count} samples, {failures} failed requests, {} pixels left",
-        ink.clear()
-    );
+    let left = ink.clear();
+    println!("{count} samples, {failures} failed requests, {left} pixels left");
 
     if let Some(last) = count.checked_sub(1) {
         let [median, most] = [last / 2, last * 9 / 10].map(|at| delays[at]);

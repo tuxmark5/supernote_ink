@@ -69,8 +69,6 @@ pub struct Pen {
     decoder: Decoder,
 }
 
-/**************************************************************************************************/
-
 impl Pen {
     pub fn open() -> Result<Self> {
         let mut problem = Error::new(ErrorKind::NotFound, "found no pen");
@@ -143,8 +141,6 @@ struct Decoder {
     is_touching: bool,
     is_eraser: bool,
 }
-
-/**************************************************************************************************/
 
 impl Decoder {
     fn push(&mut self, event: &[u8; EVENT]) -> Option<Sample> {
