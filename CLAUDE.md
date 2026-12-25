@@ -19,8 +19,9 @@ Low-latency pen ink for a Supernote Nomad. Follow `STYLE.md`. Everything here wa
   Panel pixels that go black, white and black that quickly stay gray, though the memory says black. Hence
   `Layer::cover`, which has the line on the page too. The note app overwrites that when it draws the page.
 - Emptying the ink from the outside also cancels updates that are still running (`force CLERA_PW_RECT` in the
-  kernel log). Those pixels stay gray or white, and refreshes do nothing, as the memory has them as black.
-  `Layer::blank`, a refresh, then `fill` and another refresh darken them.
+  kernel log), in both directions: new lines stay gray or white, erased ones stay on the screen. Refreshes do
+  nothing, as the driver only repaints what differs from the third layer, and that has them as done. It can be
+  written too: `Layer::redo` puts the opposite there, and the next refresh repaints those pixels.
 - Refreshing the page (offset 0) copies it to the ink layer.
 - Pixels that are merely emptied are not repainted: `DISPLAY_AREA` returns 17 and old ink stays visible until
   something else refreshes that area. Hence `Layer::erase`: the gray of the page as ink, a refresh, then empty.

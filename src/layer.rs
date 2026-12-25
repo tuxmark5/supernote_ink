@@ -19,7 +19,7 @@ const EMPTY: u8 = 0x90;
 /// Of a layer, one byte for each pixel.
 const SIZE: usize = (WIDTH * HEIGHT) as usize;
 
-/// The page, the ink and what of it the panel shows by now.
+/// The page, the ink and what the driver takes the panel to show.
 const LAYERS: usize = 3;
 
 const PAGE: usize = 0;
@@ -28,8 +28,6 @@ const PANEL: usize = 2;
 
 /// Almost black, to tell marks from what apps draw.
 const COVER: u8 = 1;
-
-const WHITE: u8 = 0xff;
 
 const GET_INFO: u32 = 0x4854_5201;
 const DISPLAY_AREA: u32 = 0x4854_5701;
@@ -96,22 +94,18 @@ impl Layer {
         is_new
     }
 
-    /// Makes a black pixel look like the page. Returns whether it was black. It has to be refreshed and then
-    /// emptied, which `Refresher` does: the driver does not repaint pixels that are just empty.
+    /// Makes a pixel look like the page. Returns whether it was black. It has to be refreshed and then emptied,
+    /// which `Refresher` does: the driver does not repaint pixels that are just empty.
     pub fn erase(&self, x: i32, y: i32) -> bool {
         let (Some(pixel), Some(page)) = (self.pixel(INK, x, y), self.pixel(PAGE, x, y)) else {
             return false;
         };
 
         let is_black = unsafe { pixel.read_volatile() } == BLACK;
-
-        if is_black {
-            // The page has 4 bits per pixel, the ink 8. Black ones look right already.
-            let gray = unsafe { page.read_volatile() } & 0xf;
-            let value = if gray == 0 { EMPTY } else { gray * 0x11 };
-            unsafe { pixel.write_volatile(value) };
-        }
-
+        // The page has 4 bits per pixel, the ink 8. Black ones look right already.
+        let gray = unsafe { page.read_volatile() } & 0xf;
+        let value = if gray == 0 { EMPTY } else { gray * 0x11 };
+        unsafe { pixel.write_volatile(value) };
         is_black
     }
 
@@ -158,19 +152,19 @@ impl Layer {
             .is_some_and(|pixel| unsafe { pixel.read_volatile() } == COVER)
     }
 
-    /// Makes a black pixel white, whatever the page has. With a refresh, the panel darkens it again after the
-    /// next `fill`, which it does not do when it takes it for black.
-    pub fn blank(&self, x: i32, y: i32) {
-        if let Some(pixel) = self.pixel(INK, x, y)
-            && unsafe { pixel.read_volatile() } == BLACK
-        {
-            unsafe { pixel.write_volatile(WHITE) };
+    /// Has the next refresh repaint a pixel of the ink, even if the driver takes the panel to show it already.
+    /// That is wrong when it was interrupted, see CLAUDE.md. Nothing else is visible in between.
+    pub fn redo(&self, x: i32, y: i32) {
+        if let (Some(ink), Some(panel)) = (self.pixel(INK, x, y), self.pixel(PANEL, x, y)) {
+            let is_dark = unsafe { ink.read_volatile() } < 0x80;
+            unsafe { panel.write_volatile(if is_dark { 0xf } else { 0 }) };
         }
     }
 
-    pub fn is_blank(&self, x: i32, y: i32) -> bool {
-        self.pixel(INK, x, y)
-            .is_some_and(|pixel| unsafe { pixel.read_volatile() } == WHITE)
+    /// What the page has there, for `uncover`, or `None` if it is dark.
+    pub fn light(&self, x: i32, y: i32) -> Option<u8> {
+        let value = unsafe { self.pixel(PAGE, x, y)?.read_volatile() };
+        (value & 0xf >= 8).then_some(value)
     }
 
     pub fn is_black(&self, x: i32, y: i32) -> bool {
