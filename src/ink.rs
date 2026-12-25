@@ -1,6 +1,6 @@
-use std::{io::Result, sync::Arc};
+use std::{io::Result, mem::take, sync::Arc};
 
-use crate::{Brush, Dot, Layer, Rect, Refresher, Sample, brush::join};
+use crate::{Brush, Dot, Layer, Rect, Refresher, Sample, rect::join};
 
 /**************************************************************************************************/
 
@@ -33,17 +33,10 @@ impl Ink {
 
     /// Takes the ink out again. Returns how many pixels were left, as others empty the layer too.
     pub fn clear(&mut self) -> usize {
-        let mut area = None;
-        let mut count = 0;
+        let drawn = take(&mut self.drawn);
+        let count = drawn.iter().filter(|&&(x, y)| self.layer.erase(x, y)).count();
 
-        for &(x, y) in &self.drawn {
-            count += usize::from(self.layer.erase(x, y));
-            area = join(area, Rect::new(x, y, x, y));
-        }
-
-        let drawn = std::mem::take(&mut self.drawn);
-
-        if let Some(area) = area {
+        if let Some(area) = Rect::around(&drawn) {
             self.refresher.push(area, drawn);
         }
 

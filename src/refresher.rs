@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Layer, Rect, brush::join};
+use crate::{Layer, Rect, rect::join};
 
 /**************************************************************************************************/
 

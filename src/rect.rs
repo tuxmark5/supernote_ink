@@ -28,6 +28,14 @@ impl Rect {
         (rect.left <= rect.right && rect.top <= rect.bottom).then_some(rect)
     }
 
+    /// The smallest one with all these pixels, leaving out those outside of the panel.
+    pub fn around<'a>(pixels: impl IntoIterator<Item = &'a (i32, i32)>) -> Option<Self> {
+        pixels
+            .into_iter()
+            .filter_map(|&(x, y)| Self::new(x, y, x, y))
+            .reduce(Self::join)
+    }
+
     pub fn grown(self, by: u16) -> Self {
         let by = i32::from(by);
 
@@ -50,6 +58,12 @@ impl Rect {
 
     /// Left, top, right and bottom.
     pub fn sides(self) -> [i32; 4] { [self.left, self.top, self.right, self.bottom] }
+}
+
+/**************************************************************************************************/
+
+pub(crate) fn join(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
+    a.into_iter().chain(b).reduce(Rect::join)
 }
 
 /**************************************************************************************************/
@@ -78,6 +92,13 @@ mod tests {
         let a = Rect::new(1, 20, 3, 40).unwrap();
         let b = Rect::new(10, 2, 30, 4).unwrap();
         assert_eq!(a.join(b).sides(), [1, 2, 30, 40]);
+    }
+
+    #[test]
+    fn surrounds_pixels() {
+        let around = Rect::around(&[(5, 40), (-1, 7), (9, 8)]).unwrap();
+        assert_eq!(around.sides(), [5, 8, 9, 40]);
+        assert_eq!(Rect::around(&[]), None);
     }
 }
 
