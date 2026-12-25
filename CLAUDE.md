@@ -11,8 +11,19 @@ Low-latency pen ink for a Supernote Nomad. Follow `STYLE.md`. Everything here wa
 
 ## The driver
 
-- The buffer has three layers of 1872x1404 bytes: the page, the ink (`0x90` empty, `0` black) and one that
-  looked the same as the page. Screenshots do not show the ink.
+- The buffer has three layers of 1872x1404 bytes: the page (4 bits per pixel), the ink (`0x90` empty, `0`
+  black, 8 bits otherwise) and what the panel shows, which follows a refresh within 100-200 ms. Screenshots do
+  not have the ink, so that third layer is the way to check things without somebody looking. It lacks parts of
+  the page that were drawn in other modes, so only look at it where the page is white.
+- Emptying the ink and repainting the page may come so close together that nothing can be redrawn between.
+  Panel pixels that go black, white and black that quickly stay gray, though the memory says black. Hence
+  `Layer::cover`, which has the line on the page too. The note app overwrites that when it draws the page.
+- Emptying the ink from the outside also cancels updates that are still running (`force CLERA_PW_RECT` in the
+  kernel log). Those pixels stay gray or white, and refreshes do nothing, as the memory has them as black.
+  `Layer::blank`, a refresh, then `fill` and another refresh darken them.
+- Refreshing the page (offset 0) copies it to the ink layer.
+- Pixels that are merely emptied are not repainted: `DISPLAY_AREA` returns 17 and old ink stays visible until
+  something else refreshes that area. Hence `Layer::erase`: the gray of the page as ink, a refresh, then empty.
 - `DISPLAY_AREA` takes left, top, right, bottom, the offset of the layer (`i32` each), mode and flags (a
   byte each). **It writes into the request** (left became `i32::MIN`) and does not check it. Sending one twice
   crashed the kernel in `htfy_ebc_get_du_auto_lcd_data0_locked`: always build a new one.
@@ -31,7 +42,9 @@ repeats at every boot. The way out of that is `adb shell am force-stop com.ratta
 over while it boots, then installing a good plugin. `adb shell dumpsys dropbox --print` has the kernel log of
 the crash (`SYSTEM_LAST_KMSG`).
 
-Plugins run as `system_app`, which may use both devices. `~/code/rust/supernote_snap` shows how to build one.
+Plugins run as `system_app`, which may use both devices. The plugin host has checks of its own on
+top (`PluginSec: DENY` in logcat): it refused to list `/dev/input`, but not to open the devices in it. So a test
+from the shell is not enough. `~/code/rust/supernote_snap` shows how to build one.
 
 ## Checks
 

@@ -36,13 +36,15 @@ impl Ink {
         let mut area = None;
         let mut count = 0;
 
-        for (x, y) in self.drawn.drain(..) {
-            count += usize::from(self.layer.empty(x, y));
+        for &(x, y) in &self.drawn {
+            count += usize::from(self.layer.erase(x, y));
             area = join(area, Rect::new(x, y, x, y));
         }
 
+        let drawn = std::mem::take(&mut self.drawn);
+
         if let Some(area) = area {
-            self.refresher.push(area);
+            self.refresher.push(area, drawn);
         }
 
         count
@@ -75,7 +77,7 @@ impl Ink {
         }
 
         if let Some(area) = area {
-            self.refresher.push(area);
+            self.refresher.push(area, []);
         }
     }
 

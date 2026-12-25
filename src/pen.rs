@@ -1,7 +1,7 @@
 //! The pen, straight from its input device: about 480 positions per second.
 
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{Error, ErrorKind, Read, Result},
     os::fd::AsRawFd,
     time::Duration,
@@ -14,6 +14,9 @@ use crate::{HEIGHT, WIDTH};
 /**************************************************************************************************/
 
 const NAME: &[u8] = b"Wacom-pen";
+
+/// How many input devices to look at; the Nomad has 8.
+const DEVICES: u32 = 16;
 
 /// `EVIOCGNAME` with room for 80 bytes.
 const GET_NAME: u32 = 0x8050_4506;
@@ -70,8 +73,22 @@ pub struct Pen {
 
 impl Pen {
     pub fn open() -> Result<Self> {
-        for entry in fs::read_dir("/dev/input")? {
-            let Ok(file) = File::open(entry?.path()) else { continue };
+        let mut problem = Error::new(ErrorKind::NotFound, "found no pen");
+
+        // The plugin host lets plugins open these, but not list the folder.
+        for number in 0..DEVICES {
+            let path = format!("/dev/input/event{number}");
+
+            let file = match File::open(&path) {
+                Ok(file) => file,
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+
+                Err(error) => {
+                    problem = Error::new(error.kind(), format!("{path}: {error}"));
+                    continue;
+                }
+            };
+
             let mut name = [0u8; 80];
             unsafe { libc::ioctl(file.as_raw_fd(), GET_NAME as _, name.as_mut_ptr()) };
 
@@ -86,10 +103,7 @@ impl Pen {
             return Ok(Self { file, decoder: Decoder::default() });
         }
 
-        Err(Error::new(
-            ErrorKind::NotFound,
-            "found no pen that can be read",
-        ))
+        Err(problem)
     }
 
     /// Adds what the pen did, waiting for something at most as long as `timeout`.

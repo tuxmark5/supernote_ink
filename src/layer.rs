@@ -19,8 +19,17 @@ const EMPTY: u8 = 0x90;
 /// Of a layer, one byte for each pixel.
 const SIZE: usize = (WIDTH * HEIGHT) as usize;
 
-/// The page, the ink and one more that looks like the page.
+/// The page, the ink and what of it the panel shows by now.
 const LAYERS: usize = 3;
+
+const PAGE: usize = 0;
+const INK: usize = 1;
+const PANEL: usize = 2;
+
+/// Almost black, to tell marks from what apps draw.
+const COVER: u8 = 1;
+
+const WHITE: u8 = 0xff;
 
 const GET_INFO: u32 = 0x4854_5201;
 const DISPLAY_AREA: u32 = 0x4854_5701;
@@ -75,11 +84,111 @@ impl Layer {
         Ok(Self { file, layers: layers.cast() })
     }
 
-    /// Makes a pixel black. Returns whether it was empty before.
-    pub fn fill(&self, x: i32, y: i32) -> bool { self.replace(x, y, EMPTY, BLACK) }
+    /// Makes a pixel black. Returns whether it was not before.
+    pub fn fill(&self, x: i32, y: i32) -> bool {
+        let Some(pixel) = self.pixel(INK, x, y) else { return false };
+        let is_new = unsafe { pixel.read_volatile() } != BLACK;
 
-    /// Empties a pixel. Returns whether it was black before.
-    pub fn empty(&self, x: i32, y: i32) -> bool { self.replace(x, y, BLACK, EMPTY) }
+        if is_new {
+            unsafe { pixel.write_volatile(BLACK) };
+        }
+
+        is_new
+    }
+
+    /// Makes a black pixel look like the page. Returns whether it was black. It has to be refreshed and then
+    /// emptied, which `Refresher` does: the driver does not repaint pixels that are just empty.
+    pub fn erase(&self, x: i32, y: i32) -> bool {
+        let (Some(pixel), Some(page)) = (self.pixel(INK, x, y), self.pixel(PAGE, x, y)) else {
+            return false;
+        };
+
+        let is_black = unsafe { pixel.read_volatile() } == BLACK;
+
+        if is_black {
+            // The page has 4 bits per pixel, the ink 8. Black ones look right already.
+            let gray = unsafe { page.read_volatile() } & 0xf;
+            let value = if gray == 0 { EMPTY } else { gray * 0x11 };
+            unsafe { pixel.write_volatile(value) };
+        }
+
+        is_black
+    }
+
+    /// Lets the page through again, unless there is new ink.
+    pub fn empty(&self, x: i32, y: i32) {
+        if let Some(pixel) = self.pixel(INK, x, y)
+            && unsafe { pixel.read_volatile() } != BLACK
+        {
+            unsafe { pixel.write_volatile(EMPTY) };
+        }
+    }
+
+    /// Darkens a light pixel of the page itself, so that ink there stays visible when another program empties
+    /// the ink. Returns what to give to `uncover` later, or `None` if the page is dark there anyway.
+    pub fn cover(&self, x: i32, y: i32) -> Option<u8> {
+        let pixel = self.pixel(PAGE, x, y)?;
+        let old = unsafe { pixel.read_volatile() };
+
+        if old & 0xf < 8 {
+            return None;
+        }
+
+        unsafe { pixel.write_volatile(if Self::is_mark(x, y) { COVER } else { 0 }) };
+        Some(old)
+    }
+
+    /// Undoes `cover`, unless the page is light again. It may also be black since: the display merges ink into
+    /// the page at times.
+    pub fn uncover(&self, x: i32, y: i32, old: u8) {
+        if self.is_page_dark(x, y)
+            && let Some(pixel) = self.pixel(PAGE, x, y)
+        {
+            unsafe { pixel.write_volatile(old) };
+        }
+    }
+
+    /// Whether `is_covered` can tell about a pixel. Only few, as going from black to almost black and back
+    /// might be visible.
+    pub fn is_mark(x: i32, y: i32) -> bool { (x + 3 * y).rem_euclid(8) == 0 }
+
+    /// Whether `cover` was the last to change a pixel, which has to be a mark.
+    pub fn is_covered(&self, x: i32, y: i32) -> bool {
+        self.pixel(PAGE, x, y)
+            .is_some_and(|pixel| unsafe { pixel.read_volatile() } == COVER)
+    }
+
+    /// Makes a black pixel white, whatever the page has. With a refresh, the panel darkens it again after the
+    /// next `fill`, which it does not do when it takes it for black.
+    pub fn blank(&self, x: i32, y: i32) {
+        if let Some(pixel) = self.pixel(INK, x, y)
+            && unsafe { pixel.read_volatile() } == BLACK
+        {
+            unsafe { pixel.write_volatile(WHITE) };
+        }
+    }
+
+    pub fn is_blank(&self, x: i32, y: i32) -> bool {
+        self.pixel(INK, x, y)
+            .is_some_and(|pixel| unsafe { pixel.read_volatile() } == WHITE)
+    }
+
+    pub fn is_black(&self, x: i32, y: i32) -> bool {
+        self.pixel(INK, x, y)
+            .is_some_and(|pixel| unsafe { pixel.read_volatile() } == BLACK)
+    }
+
+    pub fn is_page_dark(&self, x: i32, y: i32) -> bool {
+        self.pixel(PAGE, x, y)
+            .is_some_and(|pixel| unsafe { pixel.read_volatile() } & 0xf < 8)
+    }
+
+    /// Whether the panel shows ink. That may also be true where the page is dark. Screenshots do not have
+    /// the ink.
+    pub fn is_shown(&self, x: i32, y: i32) -> bool {
+        self.pixel(PANEL, x, y)
+            .is_some_and(|pixel| unsafe { pixel.read_volatile() } & 0xf < 8)
+    }
 
     /// Shows what changed in an area.
     pub fn refresh(&self, area: Rect) -> Result<()> {
@@ -87,7 +196,7 @@ impl Layer {
         let mut request = new_request(area);
         let fd = self.file.as_raw_fd();
 
-        // It returns positive numbers at times, which are not errors.
+        // 17 seems to mean that there was nothing to repaint.
         if unsafe { libc::ioctl(fd, DISPLAY_AREA as _, request.as_mut_ptr()) } < 0 {
             return Err(Error::last_os_error());
         }
@@ -95,20 +204,10 @@ impl Layer {
         Ok(())
     }
 
-    fn replace(&self, x: i32, y: i32, from: u8, to: u8) -> bool {
-        if !(0..WIDTH).contains(&x) || !(0..HEIGHT).contains(&y) {
-            return false;
-        }
+    fn pixel(&self, layer: usize, x: i32, y: i32) -> Option<*mut u8> {
+        let is_inside = (0..WIDTH).contains(&x) && (0..HEIGHT).contains(&y);
 
-        // The ink comes after the page.
-        let pixel = unsafe { self.layers.add(SIZE + (y * WIDTH + x) as usize) };
-        let is_from = unsafe { pixel.read_volatile() } == from;
-
-        if is_from {
-            unsafe { pixel.write_volatile(to) };
-        }
-
-        is_from
+        is_inside.then(|| unsafe { self.layers.add(SIZE * layer + (y * WIDTH + x) as usize) })
     }
 }
 
@@ -123,7 +222,7 @@ fn new_request(area: Rect) -> [i32; 16] {
     let [left, top, right, bottom] = area.grown(2).sides();
     let mut request = [0; 16];
     request[..4].copy_from_slice(&[left, top, right, bottom]);
-    request[4] = SIZE as i32;
+    request[4] = (SIZE * INK) as i32;
     request[5] = INK_FLAGS << 8 | INK_MODE;
     request
 }
