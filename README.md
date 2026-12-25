@@ -25,8 +25,8 @@ every boot.
 
 ## Limits
 
-- Ink is only shown, not saved, and the layer gets emptied at times. Apps have to draw finished strokes
-  themselves.
+- Ink is only shown, not saved. While a note is open, the note app empties the layer 3 seconds after the pen
+  has moved away. Apps have to draw finished strokes themselves before that.
 - Only black. The eraser end is reported but untested.
 - Positions are those of the panel: turned by 180 degrees from the screen in the landscape orientation it
   was tested in.

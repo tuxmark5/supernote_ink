@@ -33,7 +33,7 @@ const INK_FLAGS: i32 = 1;
 
 /**************************************************************************************************/
 
-/// Lies above the page. The note app empties it now and then, so nothing stays for good.
+/// Lies above the page. The note app empties it soon after the pen has moved away.
 pub struct Layer {
     file: File,
     layers: *mut u8,
