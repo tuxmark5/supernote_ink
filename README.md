@@ -37,3 +37,7 @@ crash repeats at every boot.
 
 `scripts/draw.nu test` shows a line for a second, `scripts/draw.nu 30` follows the pen for 30
 seconds.
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you prefer.

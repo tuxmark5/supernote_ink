@@ -2,6 +2,9 @@
 name = "supernote_ink"
 version = "0.1.0"
 edition = "2024"
+description = "Low-latency drawing with the pen on the e-ink display of the Supernote Nomad"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tuxmark5/supernote_ink"
 
 [dependencies]
 libc = "0.2"
