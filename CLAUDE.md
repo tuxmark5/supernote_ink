@@ -47,6 +47,12 @@ documented.
 - Do not use other refresh modes without asking: `FA2` (6) left ghosts that took many full refreshes
   to go.
 
+## The pen
+
+`BTN_TOUCH` can get stuck: seen set for minutes with the pen away and `ABS_PRESSURE` 0, so that
+hovering drew. `pen.rs` only goes by the pressure. `adb shell getevent -lp` marks buttons that are
+set with a `*`.
+
 ## Experiments
 
 From the adb shell first, then in a plugin on a button press, **never when a plugin starts**: a
